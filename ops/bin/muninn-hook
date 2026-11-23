@@ -898,7 +898,8 @@ def cmd_prompt(cfg, agent, fmt, args):
         extra_tags=[f"project:{vault}"] if vault else None,
     )
     eng["type"] = "observation"
-    http_post(cfg, "/api/engrams", eng, key, vault=vault)
+    if not getattr(args, "no_store", False):
+        http_post(cfg, "/api/engrams", eng, key, vault=vault)
     # recall
     max_results = defaults(cfg).get("recall_max_results", 6)
     threshold = defaults(cfg).get("recall_threshold", 0.3)
@@ -1124,14 +1125,18 @@ def build_parser() -> argparse.ArgumentParser:
         description="Shared cognitive-memory hook core for Pi / Claude Code / Codex.",
     )
     p.add_argument("--agent", default=os.environ.get("MUNINN_HOOK_AGENT", "claude"),
-                   choices=["pi", "claude", "codex"], help="which agent identity to use")
+                   help="agent identity: any key under `agents` in the hook config "
+                        "(e.g. pi, pi-new, claude, codex); unknown names exit 0 without acting")
     p.add_argument("--format", default="claude",
                    choices=["claude", "codex", "plain"],
                    help="hook output format (recall context shape); transcript fmt is auto-detected")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("orient", help="SessionStart recall").set_defaults(func=cmd_orient)
-    sub.add_parser("prompt", help="UserPromptSubmit recall").set_defaults(func=cmd_prompt)
+    pp = sub.add_parser("prompt", help="UserPromptSubmit recall")
+    pp.add_argument("--no-store", action="store_true",
+                    help="recall only; do not store the prompt (read-only/observe adapters)")
+    pp.set_defaults(func=cmd_prompt)
     pt = sub.add_parser("posttool", help="PostToolUse error recall")
     pt.add_argument("--force", action="store_true", help="recall even if no error detected")
     pt.set_defaults(func=cmd_posttool)
