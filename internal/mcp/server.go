@@ -725,6 +725,12 @@ func (s *MCPServer) processAndPushSSE(w http.ResponseWriter, r *http.Request, ch
 	if key, ok := r.Context().Value(noticeSessionCtxKey{}).(string); ok {
 		ctx = withNoticeSession(ctx, key)
 	}
+	// Fork fix: the detached context also loses the caller's AuthContext, and
+	// handlers read it via authFromContext(ctx) — notably the multi-vault
+	// resolvers (resolveVaultsWeighted). Without this, a `vaults` fan-out on
+	// the streamable/SSE path saw an empty scope and skipped the per-vault key
+	// scope check entirely (any mk_ key could read/write any vault).
+	ctx = contextWithAuth(ctx, authFromContext(r.Context()))
 
 	var buf bytes.Buffer
 	recorder := &responseCapture{header: http.Header{}, buf: &buf}
