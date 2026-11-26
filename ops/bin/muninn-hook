@@ -858,6 +858,24 @@ def cmd_orient(cfg, agent, fmt, args):
     """SessionStart: where_left_off + light activate."""
     key, source = agent_config(cfg, agent)
     payload = read_hook_input()
+    # Skip re-runs inside a live session. Claude Code runs SessionStart again
+    # after every compaction (lnk-context folds included; the engine reports
+    # those as source "startup", not "compact"), and the fold keeps the
+    # first-prompt unit where the original orient context lives. A per-session
+    # stamp makes orient run once; an explicit resume/clear still re-orients.
+    sid = str(payload.get("session_id") or "")
+    src = str(payload.get("source") or "")
+    if src == "compact":
+        return
+    if sid:
+        stamp = Path.home() / ".cache" / "muninn-hook" / "oriented" / re.sub(r"[^A-Za-z0-9_-]", "_", sid)
+        if stamp.exists() and src not in ("resume", "clear"):
+            return
+        try:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.touch()
+        except OSError:
+            pass
     # orient: recall what we were doing (generic + cwd if available)
     cwd = payload.get("cwd") or os.getcwd()
     ctx = [f"what was I working on in {Path(cwd).name}", "recent work context"]
