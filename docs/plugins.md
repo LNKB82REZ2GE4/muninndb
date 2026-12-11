@@ -203,11 +203,18 @@ multilingual model on a vault that fails the self-test above.
   `tokenizer.json`. The model must take BERT-style inputs (`input_ids`,
   `attention_mask`, optionally `token_type_ids`) and produce a hidden-state
   tensor; the provider reads the model's declared inputs and feeds exactly
-  those. Quantized exports (e.g. the Xenova ONNX conversions on Hugging Face)
+  those. The hidden-state tensor is the output named `last_hidden_state`, or
+  the model's only output, or `token_embeddings` (what a sentence-transformers
+  export declares). Quantized exports (e.g. the Xenova ONNX conversions on Hugging Face)
   keep downloads small and run well on CPU.
 - **Dimension is probed, never declared.** At startup the provider runs one
   real inference and takes the output dimension from the returned tensor
-  shape. There is no dimension knob to get wrong.
+  shape. There is no dimension knob to get wrong. That probe runs at the full
+  `embed_max_tokens` window, so a window larger than the model supports stops
+  startup instead of failing on the first long memory.
+- **Short texts are not padded to the full window.** Each batch is padded to its
+  longest text, so a short recall query runs in a fraction of the time. A model
+  that only accepts its full window is detected at startup and keeps full padding.
 - **Init fails loudly.** A missing file, unloadable tokenizer, or failed probe
   stops server startup with a clear error. A configured user model is never
   silently replaced by the bundled one — the same principle #582 established
